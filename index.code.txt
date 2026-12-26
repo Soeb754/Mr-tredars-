@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MR Tredars | Building Material</title><style>
+*{box-sizing:border-box}body{margin:0;background:#e9ebea;color:#1d2428;font:16px/1.5 system-ui,sans-serif}
+header{background:#a8402a;color:#fff;padding:20px;text-align:center;border-bottom:10px solid #f2b705}h1{margin:0}
+main{max-width:680px;margin:auto;padding:14px}section{background:#fff;border:1px solid #c5cbcd;border-radius:6px;padding:14px;margin-bottom:12px}
+h2{margin:0 0 8px;font-size:1.15rem}label{display:block;margin-top:8px}input,select,button{width:100%;font:inherit;padding:9px;border:1px solid #aab2b5;border-radius:4px}
+button,.btn{display:block;margin-top:8px;background:#a8402a;color:#fff;font-weight:700;text-align:center;text-decoration:none;padding:9px;border-radius:4px}#msg{color:#a8402a;font-weight:700}
+</style></head><body><header><h1>MR Tredars</h1>Cement, Balu, Gitti, Sariya: ghar banane ka saman</header><main>
+<section>Call: <a href="tel:+919110930047">9110930047</a>, <a href="tel:+916201106371">6201106371</a>, <a href="tel:+919304841763">9304841763</a><br>
+Email: <a href="mailto:soebansari294@gmail.com">soebansari294@gmail.com</a></section>
+<p id="msg" role="alert"></p><div id="app">Loading...</div></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// ===== SIRF YEH 2 CHEEZ BADLEIN =====
+const CONFIG={apiKey:"PASTE",authDomain:"PASTE",projectId:"PASTE",appId:"PASTE"};
+const ADMIN_UID="PASTE_ADMIN_UID";
+// ====================================
+firebase.initializeApp(CONFIG);
+const auth=firebase.auth(),db=firebase.firestore(),maker=firebase.initializeApp(CONFIG,'maker').auth();
+const $=s=>document.querySelector(s),ITEMS=[['Cement','bori'],['Balu','cft'],['Gitti','cft'],['Sariya','kg']];
+let users=[],bills=[],admin=false,share='',q='';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),rs=n=>'₹'+n.toLocaleString('en-IN');
+const mail=id=>id.includes('@')?id:id.toLowerCase()+'@mrtredars.app';
+const wa=(p,t)=>`https://wa.me/${p.length===10?'91':''}${p}?text=${encodeURIComponent(t)}`;
+const inp=(n,l,t='text',v='')=>`<label>${l}<input name="${n}" type="${t}" value="${v}"${t==='number'?' min="0" step="any"':''}></label>`;
+const form=(a,title,inner,btn)=>`<section><h2>${title}</h2><form data-a="${a}">${inner}<button>${btn}</button></form></section>`;
+function calc(b){const rest=b.total-b.adv,each=Math.floor(rest/b.months),amt=i=>i===b.months-1?rest-each*(b.months-1):each;
+ let paid=0;for(let i=0;i<b.paid;i++)paid+=amt(i);
+ const s=new Date(b.date),d=new Date(s.getFullYear(),s.getMonth()+b.paid+1,1);d.setDate(Math.min(s.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+ return{paid,left:rest-paid,next:b.paid<b.months?amt(b.paid):0,due:d.toLocaleDateString('en-IN')}}
+function card(b){const c=calc(b),u=users.find(u=>u.id===b.uid);
+ let h=`<section><h2>${esc(b.name)}: ${new Date(b.date).toLocaleDateString('en-IN')}</h2>`+b.lines.map(l=>`<div>${l.n}: ${l.q} ${l.u} × ${rs(l.r)} = ${rs(l.a)}</div>`).join('')+
+ `<p><b>Total ${rs(b.total)}</b><br>40% advance ${rs(b.adv)}<br>Kist ${b.paid}/${b.months}: ${rs(c.paid)}<br><b>Baaki ${rs(c.left)}</b></p>`+(c.next?`<p>Next kist ${rs(c.next)}, ${c.due}</p>`:'<p>Fully paid</p>');
+ if(admin){if(c.next&&u)h+=`<a class="btn" target="_blank" href="${wa(u.phone,`MR Tredars: aapki kist ${rs(c.next)} ki date ${c.due} hai.`)}">WhatsApp reminder</a>`;
+  if(c.next)h+=`<button data-a="pay" data-id="${b.id}">Kist mil gayi</button>`;
+  if(b.paid)h+=`<button data-a="undo" data-id="${b.id}">Last kist undo</button>`;
+  h+=`<button data-a="delbill" data-id="${b.id}">Delete bill</button>`}
+ return h+'</section>'}
+function list(){const f=bills.filter(b=>b.name.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.date-a.date);
+ $('#list').innerHTML=f.map(card).join('')||'<section>Koi bill nahi / No bills.</section>'}
+function render(){let h='';
+ if(!auth.currentUser)h=form('login','Login',inp('id','User ID / Admin email')+inp('pw','Password','password'),'Login');
+ else{if(admin){
+  const t=bills.reduce((a,b)=>{const c=calc(b);a[0]+=b.total;a[1]+=b.adv+c.paid;a[2]+=c.left;return a},[0,0,0]);
+  h+=`<section><h2>Admin Dashboard</h2>Customers: ${users.length}<br>Total sale: ${rs(t[0])}<br>Jama: ${rs(t[1])}<br>Baaki: ${rs(t[2])}</section>`;
+  if(share)h+=`<section><a class="btn" target="_blank" href="${share}">Login WhatsApp par bhejein</a></section>`;
+  h+=form('add','Naya customer',inp('name','Name')+inp('phone','Mobile','tel')+inp('id','User ID (bina space)')+inp('pw','Password (6+)'),'Add customer');
+  const opts=users.map(u=>`<option value="${u.id}">${esc(u.name)} (${esc(u.login)})</option>`).join('');
+  h+=form('bill','Naya bill',`<label>Customer<select name="uid">${opts}</select></label>`+ITEMS.map(([n,u])=>inp('q_'+n,`${n} (${u})`,'number')+inp('r_'+n,`${n} rate ₹`,'number')).join('')+inp('months','60% kitne months mein','number',6),'Save bill');
+  h+=form('edit','Customer edit',`<label>Customer<select name="uid">${opts}</select></label>`+inp('name','Naya name (optional)')+inp('phone','Naya mobile (optional)','tel'),'Update');
+  h+=`<section><h2>Customer delete</h2><select id="del">${opts}</select><button data-a="delcust">Delete customer</button></section>`+inp('search','Search bill by name')}
+  h+='<div id="list"></div><button data-a="logout">Logout</button>'}
+ $('#app').innerHTML=h;if(auth.currentUser)list()}
+async function load(){const me=auth.currentUser;share=admin?share:'';
+ if(me){const get=s=>s.docs.map(d=>({...d.data(),id:d.id}));
+  users=admin?get(await db.collection('customers').get()):[];
+  const c=db.collection('bills');bills=get(await(admin?c:c.where('uid','==',me.uid)).get())}
+ else{users=[];bills=[]}render()}
+async function run(a,f,id){const C=db.collection('customers'),B=db.collection('bills');
+ if(a==='login')return auth.signInWithEmailAndPassword(mail(f.id.trim()),f.pw);
+ if(a==='logout'){share='';return auth.signOut()}
+ if(a==='add'){const phone=f.phone.replace(/\D/g,''),login=f.id.trim().toLowerCase();
+  if(!f.name.trim()||phone.length<10||!/^[a-z0-9_.-]+$/.test(login)||f.pw.length<6)throw Error('Name, mobile, User ID aur 6+ password sahi bharein');
+  const r=await maker.createUserWithEmailAndPassword(mail(login),f.pw);
+  await C.doc(r.user.uid).set({name:f.name.trim(),phone,login});await maker.signOut();
+  share=wa(phone,`MR Tredars\nWebsite: ${location.href}\nUser ID: ${login}\nPassword: ${f.pw}`)}
+ if(a==='bill'){const lines=ITEMS.map(([n,u])=>{const q=+f['q_'+n],r=+f['r_'+n];return{n,u,q,r,a:Math.round(q*r)}}).filter(l=>l.q>0&&l.r>0),total=lines.reduce((s,l)=>s+l.a,0),months=+f.months,u=users.find(u=>u.id===f.uid);
+  if(!u||!total||!Number.isInteger(months)||months<1||months>60)throw Error('Customer, saman, rate aur months (1-60) check karein');
+  await B.add({uid:u.id,name:u.name,date:Date.now(),lines,total,adv:Math.round(total*.4),months,paid:0})}
+ if(a==='edit'){const d={},p=f.phone.replace(/\D/g,'');if(f.name.trim())d.name=f.name.trim();if(p.length>=10)d.phone=p;
+  if(f.uid&&Object.keys(d).length){await C.doc(f.uid).update(d);if(d.name)for(const b of bills.filter(b=>b.uid===f.uid))await B.doc(b.id).update({name:d.name})}}
+ if((a==='pay'||a==='undo')&&confirm('Confirm?'))await B.doc(id).update({paid:firebase.firestore.FieldValue.increment(a==='pay'?1:-1)});
+ if(a==='delbill'&&confirm('Bill hamesha ke liye delete karein?'))await B.doc(id).delete();
+ if(a==='delcust'){const u=$('#del').value;if(!u)return;if(bills.some(b=>b.uid===u))throw Error('Pehle is customer ke bill delete karein');if(confirm('Customer delete karein?'))await C.doc(u).delete()}
+ await load()}
+let busy=false;
+async function act(a,f,id){if(busy)return;busy=true;$('#msg').textContent='';try{await run(a,f,id)}catch(e){$('#msg').textContent=e.message;scrollTo(0,0)}busy=false}
+document.addEventListener('submit',e=>{e.preventDefault();act(e.target.dataset.a,Object.fromEntries(new FormData(e.target)))});
+document.addEventListener('click',e=>{const d=e.target.dataset;if(e.target.tagName==='BUTTON'&&d.a&&e.target.type!=='submit'||e.target.tagName==='BUTTON'&&d.a)act(d.a,{},d.id)});
+document.addEventListener('input',e=>{if(e.target.name==='search'){q=e.target.value;list()}});
+auth.onAuthStateChanged(u=>{admin=!!u&&u.uid===ADMIN_UID;load().catch(e=>$('#msg').textContent=e.message)});
+</script></body></html>
